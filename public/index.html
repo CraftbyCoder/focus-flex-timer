@@ -1,0 +1,1719 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Focus &amp; Flex — Smart Timer</title>
+<meta name="description" content="Move Strong. Study Smart. Repeat. A beautiful exercise + study timer." />
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#08080c">
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Sora:wght@400;600;700;800&display=swap" rel="stylesheet">
+
+<style>
+/* ============================================================
+   THEME TOKENS (LUSION DARK AESTHETIC)
+   ============================================================ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+html,body{height:100%}
+:root{
+  --font-sans:'Inter',system-ui,-apple-system,sans-serif;
+  --font-display:'Sora',sans-serif;
+  --ease:cubic-bezier(.22,1,.36,1);
+  --spring:cubic-bezier(.34,1.56,.64,1);
+
+  --bg: #08080c;
+  --panel: rgba(20, 20, 28, 0.6);
+  --panel-border: rgba(255, 255, 255, 0.08);
+  --panel-hover: rgba(30, 30, 40, 0.8);
+  --text: #FFFFFF;
+  --text-muted: #8A8A9A;
+  
+  --accent: #6C63FF;
+  --accent-glow: rgba(108, 99, 255, 0.5);
+  --accent-2: #FF6584;
+  
+  --shadow: 0 20px 60px rgba(0,0,0,0.8);
+  --track: rgba(255,255,255,0.1);
+}
+
+/* Mode Accents */
+body[data-mode="home"]{ --accent: #6C63FF; --accent-glow: rgba(108, 99, 255, 0.5); }
+body[data-mode="exercise"]{ --accent: #FF6584; --accent-glow: rgba(255, 101, 132, 0.5); }
+body[data-mode="study"]{ --accent: #00D2FF; --accent-glow: rgba(0, 210, 255, 0.5); }
+body[data-mode="manual"]{ --accent: #FFB75E; --accent-glow: rgba(255, 183, 94, 0.5); }
+
+body{
+  font-family:var(--font-sans);color:var(--text);background:var(--bg);
+  min-height:100vh;overflow-x:hidden;position:relative;
+  -webkit-font-smoothing:antialiased;
+  cursor:none; /* Hide default cursor for custom one */
+}
+
+/* Custom Cursor */
+.cursor {
+  position: fixed; top: 0; left: 0; width: 20px; height: 20px;
+  background: white; border-radius: 50%; pointer-events: none;
+  z-index: 9999; transform: translate(-50%, -50%);
+  transition: width 0.3s, height 0.3s, background 0.3s;
+  mix-blend-mode: difference;
+}
+.cursor.hovering { width: 60px; height: 60px; background: rgba(255,255,255,0.2); backdrop-filter: blur(2px); }
+
+/* WebGL Fluid Canvas */
+#fluid-bg {
+  position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+  z-index: -1; pointer-events: none;
+}
+
+/* ============================================================
+   LOADING ANIMATIONS
+   ============================================================ */
+#loading-overlay {
+  position: fixed; inset: 0; z-index: 10000;
+  background: rgba(8, 8, 12, 0.95); backdrop-filter: blur(10px);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  transition: opacity 0.6s var(--ease), visibility 0.6s var(--ease);
+}
+#loading-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+
+.loader {
+  width: 64px; height: 64px; border-radius: 50%;
+  border: 4px solid rgba(255,255,255,0.05);
+  border-top-color: var(--accent); border-right-color: var(--accent);
+  animation: spin 1s cubic-bezier(0.68, -0.55, 0.265, 1.55) infinite;
+  box-shadow: 0 0 30px var(--accent-glow);
+}
+@keyframes spin { 100% { transform: rotate(360deg); } }
+
+.loader-text {
+  margin-top: 24px; font-size: 0.9rem; font-weight: 600;
+  letter-spacing: 0.15em; text-transform: uppercase;
+  color: var(--text-muted); animation: pulseText 1.5s infinite;
+}
+@keyframes pulseText { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
+
+/* Inline syncing indicator for Dashboard */
+.sync-status.loading { display: flex; align-items: center; gap: 8px; color: var(--accent); }
+.sync-status.loading .spinner-mini {
+  width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.1); border-top-color: var(--accent);
+  animation: spin 0.8s linear infinite;
+}
+
+/* Typography */
+h1,h2,h3,h4{font-family:var(--font-display);letter-spacing:-0.04em;line-height:1.1;font-weight:700;}
+p{margin:0}
+button{font-family:var(--font-sans);border:none;background:none;cursor:none;color:inherit}
+.ico{width:18px;height:18px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .3s var(--ease)}
+.hidden{display:none!important}
+.muted{color:var(--text-muted)}
+.small{font-size:.85rem}
+kbd{background:var(--panel);border:1px solid var(--panel-border);border-radius:4px;padding:2px 6px;font-size:.75rem;font-family:monospace;color:var(--text-muted)}
+
+/* Layout */
+.app{max-width:1100px;margin:0 auto;padding:20px clamp(16px,4vw,40px) 80px;position:relative;z-index:1}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:10px 0 40px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:14px;cursor:none;user-select:none;transition:transform .3s var(--spring)}
+.brand:hover{transform:translateY(-2px)}
+.logo{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;font-size:24px;
+  background:linear-gradient(135deg, var(--accent), var(--accent-2));color:#fff;
+  box-shadow:0 10px 25px var(--accent-glow);}
+.brand h1{font-size:1.25rem;font-weight:800;}
+.brand p{font-size:.7rem;letter-spacing:.15em;text-transform:uppercase;color:var(--text-muted);font-weight:600;margin-top:2px}
+.top-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+
+/* Glassmorphism Components */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;border:1px solid var(--panel-border);
+  background:var(--panel);backdrop-filter:blur(10px);color:var(--text);padding:10px 18px;font-weight:500;font-size:.9rem;
+  transition:all .3s var(--ease);}
+.btn:hover{border-color:var(--accent);background:var(--panel-hover);transform:translateY(-1px);box-shadow:0 6px 20px rgba(0,0,0,0.3)}
+.btn:active{transform:translateY(0) scale(.98)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;box-shadow:0 8px 24px var(--accent-glow)}
+.btn.primary:hover{box-shadow:0 12px 30px var(--accent-glow); transform: translateY(-2px);}
+.btn.danger{color:#ff8a8a;border-color:rgba(255,90,90,0.2);background:rgba(255,80,80,0.05)}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.ghost:hover{background:var(--panel)}
+.btn.sm{padding:6px 14px;font-size:.8rem;border-radius:10px}
+
+.icon-btn{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;border:1px solid var(--panel-border);background:var(--panel);backdrop-filter:blur(10px);color:var(--text);transition:all .3s var(--ease);}
+.icon-btn:hover{border-color:var(--accent);transform:translateY(-2px);color:var(--accent);}
+
+/* Sound Group */
+.sound-group{display:flex;align-items:center;gap:8px;background:var(--panel);backdrop-filter:blur(10px);border:1px solid var(--panel-border);border-radius:12px;padding:4px 12px 4px 4px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:70px;height:3px;border-radius:99px;background:var(--track);outline:none;}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:var(--accent);cursor:none;}
+
+/* Views */
+.view{display:none}
+.view.active{display:block;}
+
+/* Hero */
+.hero{text-align:center;padding:clamp(20px,5vw,60px) 0 40px;max-width:700px;margin:0 auto}
+.hero h2{font-size:clamp(2.4rem,6vw,4.2rem);font-weight:800;margin-bottom:20px;}
+.hero h2 span{color:var(--accent);}
+.hero p{color:var(--text-muted);font-size:clamp(1rem,1.5vw,1.15rem);line-height:1.7;max-width:600px;margin:0 auto}
+
+/* Mode Cards */
+.mode-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:24px;margin-top:20px}
+.mode-card{position:relative;overflow:hidden;text-align:left;padding:clamp(24px,3vw,36px);border-radius:24px;
+  border:1px solid var(--panel-border);background:var(--panel);backdrop-filter:blur(20px);
+  cursor:none;color:var(--text);transition:all .4s var(--ease);box-shadow:var(--shadow);}
+.mode-card::before{content:"";position:absolute;inset:0;background:radial-gradient(600px circle at 50% -20%,var(--accent-glow),transparent 50%);opacity:0;transition:opacity .4s}
+.mode-card:hover{transform:translateY(-6px);border-color:var(--accent);box-shadow:0 30px 60px rgba(0,0,0,0.5);}
+.mode-card:hover::before{opacity:0.3}
+
+.mc-top{display:flex;align-items:center;gap:16px;margin-bottom:20px}
+.mc-icon{width:56px;height:56px;border-radius:16px;display:grid;place-items:center;font-size:26px;
+  background:rgba(0,0,0,0.3);color:var(--accent);border:1px solid var(--panel-border);transition:transform .4s var(--spring);}
+.mode-card:hover .mc-icon{transform:scale(1.1) rotate(-5deg);}
+.mc-tag{font-size:.75rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-bottom:4px}
+.mode-card h3{font-size:1.4rem;}
+.mode-card > p{color:var(--text-muted);font-size:.95rem;line-height:1.6;margin-bottom:24px}
+.mc-meta{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:24px}
+.chip{font-size:.75rem;font-weight:500;padding:4px 10px;border-radius:8px;background:rgba(0,0,0,0.3);border:1px solid var(--panel-border);color:var(--text-muted)}
+.mc-cta{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:.9rem;color:var(--accent);transition:gap .3s}
+.mode-card:hover .mc-cta{gap:12px}
+
+/* Timer View */
+.timer-shell{display:grid;grid-template-columns:1fr 340px;gap:24px;align-items:start}
+.glass{background:var(--panel);border:1px solid var(--panel-border);border-radius:28px;backdrop-filter:blur(24px);box-shadow:var(--shadow);}
+.card{padding:24px}
+
+.timer-main{padding:24px 30px 30px;display:flex;flex-direction:column;align-items:center}
+.timer-top{width:100%;display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.phase-chip{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:99px;font-size:.75rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;background:rgba(255,255,255,0.05);border:1px solid var(--panel-border);color:var(--text);}
+.pulse-dot{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:pulse 2s infinite;}
+@keyframes pulse{0%{box-shadow:0 0 0 0 var(--accent-glow)}70%{box-shadow:0 0 0 6px rgba(108, 99, 255, 0)}100%{box-shadow:0 0 0 0 rgba(108, 99, 255, 0)}}
+
+.ring-wrap{position:relative;width:min(320px,80vw);aspect-ratio:1;margin:10px 0 24px}
+.ring{width:100%;height:100%;transform:rotate(-90deg)}
+.ring-bg{fill:none;stroke:var(--track);stroke-width:4}
+.ring-fg{fill:none;stroke:var(--accent);stroke-width:4;stroke-linecap:round;
+  filter:drop-shadow(0 0 10px var(--accent-glow));transition:stroke .5s var(--ease), stroke-dashoffset .1s linear;}
+
+.ring-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.time{font-family:var(--font-display);font-size:clamp(3rem,9vw,4.5rem);font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.04em;line-height:1;}
+.sub{font-size:.9rem;color:var(--text-muted);font-weight:500;margin-top:12px}
+
+/* INLINE EDITOR */
+.manual-edit { display: flex; align-items: center; justify-content: center; height: clamp(3rem, 9vw, 4.5rem); margin-bottom: 8px; gap: 4px; }
+.manual-edit input { width: 2.2ch; text-align: center; font-family: var(--font-display); font-size: clamp(3rem, 9vw, 4.5rem); font-weight: 700; background: transparent; color: #fff; border: none; outline: none; padding: 0; transition: all 0.3s var(--ease); -moz-appearance: textfield; }
+.manual-edit input::-webkit-outer-spin-button, .manual-edit input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.manual-edit input:focus { color: var(--accent); text-shadow: 0 0 20px var(--accent-glow); }
+.manual-edit span { font-family: var(--font-display); font-size: clamp(3rem, 9vw, 4.5rem); font-weight: 700; color: var(--text-muted); opacity: 0.5; }
+.manual-edit.hidden-edit { display: none !important; }
+
+.controls{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;width:100%}
+.controls .btn{padding:14px 24px;border-radius:14px;font-size:1rem}
+.controls .btn.primary{min-width:160px;}
+
+/* Side Panel */
+.timer-side{display:flex;flex-direction:column;gap:20px}
+.card h3{font-family:var(--font-sans);font-size:.85rem;text-transform:uppercase;letter-spacing:.1em;color:var(--text-muted);margin-bottom:16px;display:flex;align-items:center;gap:8px;font-weight:600;}
+.stat-row{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--panel-border);font-size:.9rem}
+.stat-row:last-child{border-bottom:none;}
+.stat-row .k{color:var(--text-muted)}
+.stat-row .v{font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
+
+/* Settings Panel Styles */
+.field { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 20px; }
+.field label { font-size: 0.8rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+.field input[type="number"], .field input[type="text"] { width: 100%; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--panel-border); background: rgba(0, 0, 0, 0.2); color: var(--text); font-family: var(--font-sans); font-size: 1rem; font-weight: 500; outline: none; transition: all 0.3s var(--ease); }
+.field input:focus { border-color: var(--accent); box-shadow: 0 0 15px var(--accent-glow); background: rgba(0, 0, 0, 0.4); }
+.presets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.preset { font-size: 0.8rem; font-weight: 600; padding: 8px 14px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--panel-border); color: var(--text-muted); cursor: none; transition: all 0.2s var(--ease); }
+.preset:hover { background: var(--accent); color: #fff; border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 5px 15px var(--accent-glow); }
+
+/* Dashboard */
+.dash-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:32px}
+.dash-head h2{font-size:2rem;}
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-bottom:24px}
+.stat-card{padding:20px;border-radius:20px;background:var(--panel);border:1px solid var(--panel-border);backdrop-filter:blur(10px);transition:transform .3s var(--ease), border-color .3s}
+.stat-card:hover{transform:translateY(-3px);border-color:var(--accent)}
+.stat-card .sc-lbl{font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);font-weight:600;margin-bottom:8px}
+.stat-card .sc-val{font-size:1.8rem;font-weight:700;font-family:var(--font-display);line-height:1;margin-bottom:4px}
+.stat-card .sc-sub{font-size:.8rem;color:var(--text-muted)}
+
+.dash-cols{display:grid;grid-template-columns:1.2fr 0.8fr;gap:20px;margin-bottom:24px}
+.legend{display:flex;gap:16px;font-size:.8rem;color:var(--text-muted);margin-bottom:16px}
+.dot{width:8px;height:8px;border-radius:2px;display:inline-block;margin-right:6px}
+.dot.focus{background:#6C63FF}
+.dot.exercise{background:#FF6584}
+.dot.manual{background:#FFB75E}
+
+.chart{display:flex;align-items:flex-end;gap:12px;height:160px;padding-top:10px}
+.chart-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;height:100%}
+.chart-bars{flex:1;display:flex;align-items:flex-end;gap:3px;width:100%;justify-content:center}
+.chart-bar{width:8px;border-radius:4px 4px 0 0;min-height:2px;transition:height .8s var(--ease)}
+.chart-bar.focus{background:#6C63FF}
+.chart-bar.exercise{background:#FF6584}
+.chart-bar.manual{background:#FFB75E}
+.chart-day{font-size:.75rem;color:var(--text-muted);font-weight:600}
+
+.history{display:flex;flex-direction:column;gap:4px;max-height:200px;overflow-y:auto}
+.history::-webkit-scrollbar{width:4px}
+.history::-webkit-scrollbar-thumb{background:var(--panel-border);border-radius:99px}
+.hist-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--panel-border)}
+.hist-row:last-child{border-bottom:none}
+.hist-icon{font-size:16px;opacity:0.7}
+.hist-body{flex:1;min-width:0}
+.hist-title{font-size:.9rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hist-sub{font-size:.75rem;color:var(--text-muted);margin-top:2px}
+.hist-min{font-size:.85rem;font-weight:600;color:var(--text-muted);font-variant-numeric:tabular-nums}
+
+/* Overlays & Toasts */
+.overlay{position:fixed;inset:0;z-index:150;display:grid;place-items:center;padding:20px;background:rgba(8,8,12,0.9);backdrop-filter:blur(10px);}
+.celeb-inner{max-width:400px;width:100%;padding:32px;text-align:center;border-radius:24px;background:#101016;border:1px solid var(--panel-border);box-shadow:0 20px 50px rgba(0,0,0,0.6);}
+.celeb-emoji{font-size:48px;margin-bottom:16px}
+.celeb-inner h2{font-size:1.8rem;margin-bottom:8px;}
+.celeb-inner > p{color:var(--text-muted);font-size:.95rem;margin-bottom:24px;line-height:1.5}
+.celeb-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:24px}
+.cs{background:rgba(255,255,255,0.03);border-radius:12px;padding:12px 6px;border:1px solid var(--panel-border);}
+.cs .v{font-size:1.2rem;font-weight:700;font-family:var(--font-display)}
+.cs .k{font-size:.7rem;text-transform:uppercase;color:var(--text-muted);margin-top:4px}
+
+.toasts{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:200;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+.toast{background:#101016;border:1px solid var(--panel-border);border-radius:12px;padding:12px 20px;font-size:.9rem;font-weight:500;box-shadow:0 10px 30px rgba(0,0,0,0.5);display:flex;align-items:center;gap:10px;}
+
+/* Responsive */
+@media(max-width:900px){ .timer-shell, .dash-cols { grid-template-columns:1fr; } }
+@media(max-width:600px){
+  .mode-grid { grid-template-columns:1fr; }
+  .brand p { display:none; }
+  .controls .btn { flex:1 1 40%; padding:14px 10px; }
+  .controls .btn.primary { flex:1 1 100%; }
+  .user-name { display:none; }
+  .celeb-stats { grid-template-columns:1fr; }
+  body { cursor: auto; } .cursor { display: none; } /* Show normal cursor on mobile */
+}
+</style>
+</head>
+<body data-mode="home" data-phase="">
+
+<!-- LOADING OVERLAY -->
+<div id="loading-overlay">
+  <div class="loader"></div>
+  <div class="loader-text">Initializing...</div>
+</div>
+
+<!-- WebGL Fluid Background -->
+<canvas id="fluid-bg"></canvas>
+
+<!-- Custom Cursor -->
+<div class="cursor" id="cursor"></div>
+
+<!-- SVG ICONS (Hidden) -->
+<svg style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><polygon points="7 4 20 12 7 20 7 4" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4.2" height="16" rx="1.4" fill="currentColor" stroke="none"/><rect x="13.8" y="4" width="4.2" height="16" rx="1.4" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3.2-6.9"/><path d="M3 4v5.2h5.2"/></symbol>
+  <symbol id="i-skip" viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4" fill="currentColor" stroke="none"/><line x1="19" y1="5" x2="19" y2="19" stroke-width="2.4"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"/><line x1="16" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="16" y2="15"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/><path d="M19 15l.9 2.1 2.1.9-2.1.9L19 21l-.9-2.1-2.1-.9 2.1-.9L19 15z"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></symbol>
+  <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M3 16v3a2 2 0 0 0 2 2h3"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+</svg>
+
+<canvas id="confetti" style="position:fixed;inset:0;z-index:120;pointer-events:none"></canvas>
+
+<div class="app">
+  <!-- TOP BAR -->
+  <header class="topbar">
+    <button type="button" class="brand" id="brandBtn" aria-label="Home">
+      <div class="logo">✨</div>
+      <div style="text-align:left">
+        <h1>Focus &amp; Flex</h1>
+        <p>Mind &amp; Body</p>
+      </div>
+    </button>
+    <div class="top-actions">
+      <button type="button" class="btn primary" id="loginBtn">Sign In</button>
+      <div class="user-profile hidden" id="userProfile" title="Sign Out" style="display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--panel-border);border-radius:99px;padding:4px 16px 4px 4px;cursor:none;backdrop-filter:blur(10px);">
+        <img src="" alt="Avatar" class="user-avatar" id="userAvatar" style="width:32px;height:32px;border-radius:50%;">
+        <span class="user-name" id="userName" style="font-weight:600;">User</span>
+        <svg class="ico" width="14" height="14"><use href="#i-logout"/></svg>
+      </div>
+
+      <div class="sound-group">
+        <button type="button" class="icon-btn" id="muteBtn" title="Mute / unmute (M)" style="width:36px;height:36px;border:none;background:transparent;">
+          <svg class="ico"><use href="#i-volume"/></svg>
+        </button>
+        <input type="range" id="volume" min="0" max="1" step="0.05" value="0.6" aria-label="Volume" />
+      </div>
+      <button type="button" class="icon-btn" id="themeBtn" title="Toggle theme (T)">
+        <svg class="ico"><use href="#i-moon"/></svg>
+      </button>
+      <button type="button" class="btn ghost" id="dashBtn">
+        <svg class="ico"><use href="#i-chart"/></svg> Dashboard
+      </button>
+    </div>
+  </header>
+
+  <!-- HOME VIEW -->
+  <section id="view-home" class="view active">
+    <div class="hero">
+      <h2 class="gsap-title">Move Strong.<br><span>Study Smart.</span></h2>
+      <p class="gsap-sub">Two timers, one beautiful app. Crush a quick workout, then lock in for deep focus — with automatic transitions and real progress tracking.</p>
+    </div>
+
+    <div class="mode-grid gsap-grid">
+      <button type="button" class="mode-card" data-start="exercise">
+        <div class="mc-top">
+          <div class="mc-icon">🏋️</div>
+          <div>
+            <div class="mc-tag">Exercise</div>
+            <h3>Intervals</h3>
+          </div>
+        </div>
+        <p>Quick, energetic intervals with rest periods, countdown beeps and a confetti finish. Get the blood moving.</p>
+        <div class="mc-meta" id="mcExMeta"></div>
+        <span class="mc-cta">Start workout <svg class="ico" width="16" height="16"><use href="#i-play"/></svg></span>
+      </button>
+
+      <button type="button" class="mode-card" data-start="study">
+        <div class="mc-top">
+          <div class="mc-icon">📚</div>
+          <div>
+            <div class="mc-tag">Study</div>
+            <h3>Deep Focus</h3>
+          </div>
+        </div>
+        <p>Deep-focus sessions that loop automatically, with gentle break transitions. Calm, minimal and built for flow.</p>
+        <div class="mc-meta" id="mcStMeta"></div>
+        <span class="mc-cta">Start focusing <svg class="ico" width="16" height="16"><use href="#i-play"/></svg></span>
+      </button>
+
+      <button type="button" class="mode-card" data-start="manual">
+        <div class="mc-top">
+          <div class="mc-icon">⏳</div>
+          <div>
+            <div class="mc-tag">Manual</div>
+            <h3>Custom Timer</h3>
+          </div>
+        </div>
+        <p>Set your own time for meditation, coding, reading, or anything else. Includes a voice alert when finished.</p>
+        <div class="mc-meta" id="mcMaMeta"></div>
+        <span class="mc-cta">Set timer <svg class="ico" width="16" height="16"><use href="#i-play"/></svg></span>
+      </button>
+    </div>
+
+    <div class="quick-stats gsap-stats" id="quickStats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-top:32px"></div>
+  </section>
+
+  <!-- TIMER VIEW -->
+  <section id="view-timer" class="view">
+    <div class="timer-shell">
+      <div class="glass timer-main">
+        <div class="timer-top">
+          <button type="button" class="btn ghost sm" id="backBtn"><svg class="ico" width="16" height="16"><use href="#i-left"/></svg> Back</button>
+          <div class="phase-chip" id="phaseChip"><span class="pulse-dot"></span><span id="phaseText">READY</span></div>
+          <button type="button" class="icon-btn" id="focusModeBtn" title="Focus mode (F)"><svg class="ico"><use href="#i-maximize"/></svg></button>
+        </div>
+
+        <div class="ring-wrap gsap-timer">
+          <svg class="ring" viewBox="0 0 300 300">
+            <defs>
+              <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" style="stop-color:var(--accent)"/>
+                <stop offset="100%" style="stop-color:var(--accent-2)"/>
+              </linearGradient>
+            </defs>
+            <circle class="ring-bg" cx="150" cy="150" r="132"/>
+            <circle class="ring-fg" id="ringFg" cx="150" cy="150" r="132"/>
+          </svg>
+          <div class="ring-center">
+            <div class="mascot" id="mascot">
+              <svg class="mascot-svg" viewBox="0 0 100 100">
+                <circle cx="50" cy="50" r="30" fill="var(--panel-border)"/>
+                <circle cx="50" cy="50" r="28" fill="var(--accent)"/>
+                <g class="eye-lid">
+                  <circle cx="40" cy="45" r="4" fill="#000"/>
+                  <circle cx="60" cy="45" r="4" fill="#000"/>
+                </g>
+                <path d="M45 60 q5 5 10 0" stroke="#000" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+              </svg>
+              <span class="mascot-accessory" id="mascotAcc">💪</span>
+            </div>
+            
+            <div class="manual-edit hidden-edit" id="manualEdit">
+              <input type="number" id="inlineMin" min="0" max="180" value="0">
+              <span>:</span>
+              <input type="number" id="inlineSec" min="0" max="59" value="30">
+            </div>
+
+            <div class="time" id="timeText">00:30</div>
+            <div class="sub" id="subText">Set 1 of 3</div>
+          </div>
+        </div>
+
+        <div class="bar-container" style="width:100%;display:flex;align-items:center;gap:12px;margin-bottom:28px;">
+          <span class="bar-time" id="barTimeLeft" style="font-size:.75rem;font-weight:600;color:var(--text-muted);">0%</span>
+          <div class="bar" style="flex:1;height:3px;border-radius:99px;background:var(--track);overflow:hidden;"><div class="bar-fill" id="barFill" style="height:100%;width:0%;border-radius:99px;background:var(--accent);box-shadow:0 0 10px var(--accent-glow);transition:width .3s linear;"></div></div>
+          <span class="bar-time" id="barTimeRight" style="font-size:.75rem;font-weight:600;color:var(--text-muted);">100%</span>
+        </div>
+
+        <div class="controls" id="controls">
+          <button type="button" class="btn primary" id="btnStartPause"><svg class="ico"><use href="#i-play"/></svg> Start</button>
+          <button type="button" class="btn hidden" id="btnRepeat"><svg class="ico"><use href="#i-restart"/></svg> Repeat: Off</button>
+          <button type="button" class="btn" id="btnRestart"><svg class="ico"><use href="#i-restart"/></svg> Restart</button>
+          <button type="button" class="btn hidden" id="btnSkip"><svg class="ico"><use href="#i-skip"/></svg> Skip</button>
+          <button type="button" class="btn danger" id="btnStop"><svg class="ico"><use href="#i-stop"/></svg> Stop</button>
+        </div>
+      </div>
+
+      <aside class="timer-side gsap-side">
+        <div class="glass card" id="sessionCard">
+          <h3><svg class="ico"><use href="#i-chart"/></svg> Session</h3>
+          <div id="sessionStats"></div>
+        </div>
+        <div class="glass card">
+          <h3><svg class="ico"><use href="#i-settings"/></svg> Settings</h3>
+          <div id="settingsBody"></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- DASHBOARD VIEW -->
+  <section id="view-dashboard" class="view">
+    <div class="dash-head">
+      <h2>Your Progress</h2>
+      <button type="button" class="btn ghost sm" id="dashBack"><svg class="ico" width="16" height="16"><use href="#i-left"/></svg> Back</button>
+    </div>
+    
+    <div class="glass card gsap-sync" style="margin-bottom:24px" id="cloudSyncCard">
+      <h3><svg class="ico"><use href="#i-sparkles"/></svg> Cloud Sync</h3>
+      <p class="muted small sync-status" id="cloudStatusText" style="margin-bottom:14px;font-weight:500;">Sign in to sync your stats across all devices.</p>
+    </div>
+
+    <div class="stat-grid gsap-stats" id="statGrid"></div>
+    <div class="dash-cols gsap-cols">
+      <div class="glass card">
+        <h3><svg class="ico"><use href="#i-chart"/></svg> Last 7 Days</h3>
+        <div class="legend">
+          <span><span class="dot focus"></span>Focus</span>
+          <span><span class="dot exercise"></span>Exercise</span>
+          <span><span class="dot manual"></span>Manual</span>
+        </div>
+        <div class="chart" id="weeklyChart"></div>
+      </div>
+      <div class="glass card">
+        <h3><svg class="ico"><use href="#i-trophy"/></svg> Recent Sessions</h3>
+        <div class="history" id="historyList"></div>
+      </div>
+    </div>
+    <div class="glass card gsap-danger">
+      <h3><svg class="ico"><use href="#i-stop"/></svg> Danger Zone</h3>
+      <p class="muted small" style="margin-bottom:14px;">Erase all stats, history, settings and preferences from this device.</p>
+      <button type="button" class="btn danger" id="resetData">Reset all data</button>
+    </div>
+  </section>
+
+  <footer class="foot" style="margin-top:60px;text-align:center;font-size:.8rem;color:var(--text-muted);line-height:2;">
+    <p>Focus &amp; Flex — Move Strong. Study Smart. Repeat.</p>
+    <p>
+      <kbd>Space</kbd> start/pause · <kbd>R</kbd> restart · <kbd>S</kbd> stop ·
+      <kbd>F</kbd> focus · <kbd>M</kbd> mute · <kbd>T</kbd> theme · <kbd>Esc</kbd> back
+    </p>
+  </footer>
+</div>
+
+<!-- MINI TIMER -->
+<button type="button" class="mini-timer hidden" id="miniTimer" style="position:fixed;right:24px;bottom:24px;z-index:110;display:flex;align-items:center;gap:12px;padding:10px 18px 10px 14px;border-radius:99px;background:#101016;border:1px solid var(--panel-border);box-shadow:0 10px 30px rgba(0,0,0,0.4);cursor:none;transition:transform .3s;backdrop-filter:blur(10px);">
+  <span class="mini-dot" style="width:8px;height:8px;border-radius:50%;background:var(--accent);animation:pulse 2s infinite"></span>
+  <span>
+    <span class="mini-lbl" id="miniLbl" style="font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);font-weight:600">Focus</span><br>
+    <span class="mini-time" id="miniTime" style="font-weight:600;font-size:1rem;font-variant-numeric:tabular-nums">00:00</span>
+  </span>
+</button>
+
+<!-- CELEBRATION OVERLAY -->
+<div class="overlay hidden" id="celebration">
+  <div class="celeb-inner">
+    <div class="celeb-emoji" id="celebEmoji">🏆</div>
+    <h2 id="celebTitle">Complete!</h2>
+    <p id="celebText">You crushed it.</p>
+    <div class="celeb-stats" id="celebStats"></div>
+    <div style="display:flex;gap:10px;justify-content:center">
+      <button type="button" class="btn primary" id="celebAgain">Go Again</button>
+      <button type="button" class="btn" id="celebHome">Back Home</button>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<!-- LIBRARIES -->
+<script src="https://cdn.jsdelivr.net/npm/webgl-fluid@0.3"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+
+<!-- APP LOGIC & FIREBASE -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut }
+  from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, collection, getDocs, query, orderBy, onSnapshot, doc, setDoc }
+  from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics.js";
+
+// ==========================================
+// 1. INITIALIZE FLUID SIMULATION & CUSTOM CURSOR
+// ==========================================
+try {
+  WebGLFluid(document.getElementById('fluid-bg'), {
+    IMMEDIATE: true, TRIGGER: 'hover', SIM_RESOLUTION: 128, DYE_RESOLUTION: 512,
+    DENSITY_DISSIPATION: 1, VELOCITY_DISSIPATION: 0.2, PRESSURE: 0.8,
+    PRESSURE_ITERATIONS: 20, CURL: 30, SPLAT_RADIUS: 0.25, SPLAT_FORCE: 6000,
+    SHADING: true, COLORFUL: true, COLOR_UPDATE_SPEED: 10, PAUSED: false,
+    BACK_COLOR: { r: 8, g: 8, b: 12 }, TRANSPARENT: false, BLOOM: true,
+    BLOOM_ITERATIONS: 8, BLOOM_RESOLUTION: 256, BLOOM_INTENSITY: 0.8,
+    BLOOM_THRESHOLD: 0.6, BLOOM_SOFT_KNEE: 0.7, SUNRAYS: true,
+    SUNRAYS_RESOLUTION: 196, SUNRAYS_WEIGHT: 1.0,
+  });
+} catch(e) { console.log("Fluid sim failed to load", e); }
+
+const cursor = document.getElementById('cursor');
+if (typeof gsap !== 'undefined') {
+  document.addEventListener('mousemove', (e) => {
+    gsap.to(cursor, { x: e.clientX, y: e.clientY, duration: 0.1, ease: 'power2.out' });
+  });
+}
+const hoverElements = document.querySelectorAll('button, a, .mode-card, .stat-card, input, .preset');
+hoverElements.forEach(el => {
+  el.addEventListener('mouseenter', () => cursor.classList.add('hovering'));
+  el.addEventListener('mouseleave', () => cursor.classList.remove('hovering'));
+});
+
+// ==========================================
+// 2. FIREBASE CONFIGURATION
+// ==========================================
+const firebaseConfig = {
+  apiKey: "AIzaSyBkm7nytFl_E4h6Oe1zb03QXzvwJnP9fuE",
+  authDomain: "focus-flex-timer.firebaseapp.com",
+  projectId: "focus-flex-timer",
+  storageBucket: "focus-flex-timer.firebasestorage.app",
+  messagingSenderId: "307464525079",
+  appId: "1:307464525079:web:b64c5730e2b01bb6e25352",
+  measurementId: "G-X5Z3RXZCQN"
+};
+
+const fbApp = initializeApp(firebaseConfig);
+const fbAuth = getAuth(fbApp);
+const fbDb = getFirestore(fbApp);
+const provider = new GoogleAuthProvider();
+try { getAnalytics(fbApp); } catch (e) { }
+
+let fbUser = null;
+let unsubscribeSnapshot = null;
+let isSyncing = false;
+let isFirstAuth = true;
+
+async function saveRecordToFirebase(record, targetUid) {
+  const uid = targetUid || fbUser?.uid;
+  if (!uid) return { ok: false };
+  try {
+    await setDoc(doc(fbDb, 'users', uid, 'sessions', String(record.ts)), {
+      type: record.type, title: record.title, detail: record.detail,
+      minutes: record.minutes, ts: record.ts, createdAt: Date.now()
+    });
+    return { ok: true };
+  } catch (e) { 
+    console.error("Firebase Save Error:", e);
+    return { ok: false }; 
+  }
+}
+
+// ==========================================
+// 3. UTILITIES & STATE
+// ==========================================
+const $  = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const pad = n => String(n).padStart(2, '0');
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function fmtMS(ms) {
+  const t = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+function fmtMin(min) {
+  if (!min || min < 0.05) return '0m';
+  const h = Math.floor(min / 60), m = Math.round(min % 60);
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+function todayKey(d = new Date()) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+const LS_KEY = 'focusflex.v1';
+const defaultState = () => ({
+  prefs: { theme: 'dark', sound: true, volume: 0.6, reducedMotion: false, view: 'home' },
+  settings: {
+    exercise: { duration: 30, sets: 3, rest: 10, prep: 3, name: '' },
+    study:    { focus: 30, breakMin: 10, topic: '' },
+    manual:   { minutes: 0, seconds: 30, name: '', repeat: false }
+  },
+  stats: { days: {}, history: [] },
+  timer: null
+});
+
+let state = defaultState();
+let T = null;
+let rafId = null, intervalId = null;
+
+function save() {
+  state.timer = T;
+  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {}
+}
+function load() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    state = Object.assign(defaultState(), parsed);
+    state.prefs   = Object.assign(defaultState().prefs, parsed.prefs || {});
+    state.settings = {
+      exercise: Object.assign(defaultState().settings.exercise, parsed.settings?.exercise || {}),
+      study:    Object.assign(defaultState().settings.study,    parsed.settings?.study    || {}),
+      manual:   Object.assign(defaultState().settings.manual,   parsed.settings?.manual   || {})
+    };
+    state.stats = Object.assign({ days: {}, history: [] }, parsed.stats || {});
+    T = parsed.timer || null;
+  } catch (e) { }
+}
+
+function emptyDay() {
+  return { workouts: 0, sets: 0, exerciseMin: 0, cycles: 0, focusMin: 0, breakMin: 0, manualMin: 0 };
+}
+function getDay(key = todayKey()) {
+  if (!state.stats.days[key]) state.stats.days[key] = emptyDay();
+  if (state.stats.days[key].manualMin === undefined) state.stats.days[key].manualMin = 0;
+  return state.stats.days[key];
+}
+function hasActivity(rec) {
+  return !!rec && ((rec.workouts || 0) + (rec.sets || 0) + (rec.cycles || 0) + (rec.focusMin || 0) + (rec.exerciseMin || 0) + (rec.manualMin || 0) > 0);
+}
+function pushHistory(entry) {
+  state.stats.history.unshift(entry);
+  if (state.stats.history.length > 120) state.stats.history.length = 120;
+}
+
+function rebuildStatsFromHistory(history) {
+  state.stats.days = {};
+  const newHistory = [];
+  history.forEach(rec => {
+    newHistory.unshift(rec);
+    const d = new Date(rec.ts);
+    const key = todayKey(d);
+    if (!state.stats.days[key]) state.stats.days[key] = emptyDay();
+    const day = state.stats.days[key];
+    if (rec.type === 'workout') {
+      day.workouts += 1;
+      const match = rec.detail?.match(/(\d+)\s+sets/);
+      if (match) day.sets += parseInt(match[1]);
+      day.exerciseMin += rec.minutes;
+    } else if (rec.type === 'study') {
+      day.cycles += 1;
+      day.focusMin += rec.minutes;
+    } else if (rec.type === 'manual') {
+      day.manualMin += rec.minutes;
+    }
+  });
+  state.stats.history = newHistory;
+  save();
+}
+
+// ==========================================
+// 4. AUDIO & CONFETTI
+// ==========================================
+let actx = null;
+function ensureAudio() {
+  if (!actx) {
+    try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
+  }
+  if (actx.state === 'suspended') actx.resume().catch(() => {});
+  return actx;
+}
+function tone({ freq = 880, dur = 0.14, type = 'sine', vol = 0.35, delay = 0, sweep = null }) {
+  if (!state.prefs.sound) return;
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const t0 = ctx.currentTime + delay;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t0);
+  if (sweep) osc.frequency.exponentialRampToValueAtTime(sweep, t0 + dur);
+  const peak = Math.max(0.0001, vol * state.prefs.volume);
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(peak, t0 + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(t0);
+  osc.stop(t0 + dur + 0.03);
+}
+function speak(text) {
+  if (!state.prefs.sound || !('speechSynthesis' in window)) return;
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = 0.95; u.pitch = 1; u.volume = state.prefs.volume;
+  window.speechSynthesis.speak(u);
+}
+const sfx = {
+  tick()      { tone({ freq: 700, dur: 0.07, vol: 0.22, type: 'triangle' }); },
+  finalTick() { tone({ freq: 1050, dur: 0.16, vol: 0.3, type: 'triangle' }); },
+  start()     { tone({ freq: 480, dur: 0.18, vol: 0.3, type: 'sine', sweep: 900 }); },
+  rest()      { tone({ freq: 520, dur: 0.18, vol: 0.26 }); tone({ freq: 390, dur: 0.22, vol: 0.24, delay: 0.16 }); },
+  focusStart(){ tone({ freq: 523, dur: 0.3, vol: 0.22, type: 'sine' }); tone({ freq: 784, dur: 0.4, vol: 0.18, delay: 0.12 }); },
+  breakStart(){ tone({ freq: 659, dur: 0.3, vol: 0.2 }); tone({ freq: 494, dur: 0.45, vol: 0.18, delay: 0.16 }); },
+  complete()  {
+    [523, 659, 784, 1046].forEach((f, i) => tone({ freq: f, dur: 0.28, vol: 0.26, delay: i * 0.11, type: 'triangle' }));
+    tone({ freq: 1318, dur: 0.55, vol: 0.2, delay: 0.5 });
+  },
+  click()     { tone({ freq: 620, dur: 0.05, vol: 0.14, type: 'square' }); }
+};
+
+const cvs = $('#confetti');
+const cctx = cvs.getContext('2d');
+let particles = [], confettiRunning = false;
+function sizeCanvas() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cvs.width = innerWidth * dpr; cvs.height = innerHeight * dpr;
+  cvs.style.width = innerWidth + 'px'; cvs.style.height = innerHeight + 'px';
+  cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+sizeCanvas();
+addEventListener('resize', sizeCanvas);
+function burst(count = 130) {
+  if (state.prefs.reducedMotion) return;
+  const colors = ['#6C63FF', '#FF6584', '#00D2FF', '#FFB75E', '#FFFFFF'];
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x: innerWidth / 2 + (Math.random() - 0.5) * innerWidth * 0.5,
+      y: innerHeight * 0.38 + (Math.random() - 0.5) * 120,
+      vx: (Math.random() - 0.5) * 16, vy: -Math.random() * 18 - 5,
+      size: 6 + Math.random() * 10, rot: Math.random() * Math.PI * 2,
+      vr: (Math.random() - 0.5) * 0.4, color: colors[(Math.random() * colors.length) | 0], life: 1
+    });
+  }
+  if (!confettiRunning) { confettiRunning = true; requestAnimationFrame(confettiLoop); }
+}
+function confettiLoop() {
+  cctx.clearRect(0, 0, innerWidth, innerHeight);
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.vy += 0.45; p.vx *= 0.995; p.x += p.vx; p.y += p.vy; p.rot += p.vr; p.life -= 0.006;
+    if (p.y > innerHeight + 60 || p.life <= 0) { particles.splice(i, 1); continue; }
+    cctx.save(); cctx.translate(p.x, p.y); cctx.rotate(p.rot);
+    cctx.globalAlpha = Math.max(0, Math.min(1, p.life));
+    cctx.fillStyle = p.color; cctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.62);
+    cctx.restore();
+  }
+  if (particles.length) requestAnimationFrame(confettiLoop);
+  else { confettiRunning = false; cctx.clearRect(0, 0, innerWidth, innerHeight); }
+}
+
+function toast(msg, icon = '✨', ms = 2600) {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.innerHTML = `<span>${icon}</span><span>${esc(msg)}</span>`;
+  $('#toasts').appendChild(el);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 320); }, ms);
+}
+
+// ==========================================
+// 5. TIMER CORE
+// ==========================================
+const RING_R = 132;
+const RING_C = 2 * Math.PI * RING_R;
+
+function phaseDurationMs(t) {
+  const s = state.settings;
+  switch (t.phase) {
+    case 'prep':  return Math.max(0, s.exercise.prep) * 1000;
+    case 'work':  return Math.max(1, s.exercise.duration) * 1000;
+    case 'rest':  return Math.max(0, s.exercise.rest) * 1000;
+    case 'focus': return Math.max(1, s.study.focus) * 60000;
+    case 'break': return Math.max(1, s.study.breakMin) * 60000;
+    case 'manual': return Math.max(1000, (s.manual.minutes * 60 + s.manual.seconds) * 1000);
+    default: return 0;
+  }
+}
+function startPhase(t, at) {
+  t.phaseDur = phaseDurationMs(t);
+  t.phaseStartedAt = at; t.endsAt = at + t.phaseDur; t.remaining = t.phaseDur; t._lastSec = -1;
+}
+function buildSession(mode) {
+  const s = state.settings;
+  const base = {
+    mode, status: 'ready', phase: '', phaseDur: 0, phaseStartedAt: 0, endsAt: 0, remaining: 0,
+    setIndex: 1, totalSets: s.exercise.sets,
+    setsDone: 0, exerciseMs: 0, cycles: 0, focusMs: 0, breakMs: 0,
+    elapsed: 0, startedAt: Date.now(), label: '', repeat: false
+  };
+  if (mode === 'exercise') {
+    base.phase = s.exercise.prep > 0 ? 'prep' : 'work';
+    base.totalSets = Math.max(1, s.exercise.sets);
+    base.label = (s.exercise.name || '').trim() || 'Workout';
+  } else if (mode === 'study') {
+    base.phase = 'focus';
+    base.label = (s.study.topic || '').trim() || 'Focus session';
+  } else if (mode === 'manual') {
+    base.phase = 'manual';
+    base.label = (s.manual.name || '').trim() || 'Manual Timer';
+    base.repeat = s.manual.repeat;
+  }
+  startPhase(base, Date.now());
+  base.remaining = base.phaseDur;
+  return base;
+}
+function beginSession(mode) {
+  if (T && T.status === 'running') {
+    if (!confirm('Another timer is running. Stop it and start a new session?')) return;
+  }
+  T = buildSession(mode);
+  save(); nav('timer'); renderAll();
+  tone({ freq: 660, dur: 0.1, vol: 0.2 });
+  if (typeof gsap !== 'undefined') {
+    gsap.fromTo('.timer-main', { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.8, ease: 'power3.out', clearProps: 'all' });
+  }
+}
+function startTimer() {
+  if (!T) return;
+  ensureAudio();
+  if (T.status === 'ready' || T.status === 'paused') {
+    const now = Date.now();
+    T.endsAt = now + T.remaining;
+    T.phaseStartedAt = now - (T.phaseDur - T.remaining);
+    T.status = 'running';
+    sfx.start(); save(); renderAll();
+  }
+}
+function pauseTimer() {
+  if (!T || T.status !== 'running') return;
+  T.remaining = Math.max(0, T.endsAt - Date.now());
+  T.status = 'paused';
+  sfx.click(); save(); renderAll();
+}
+function toggleStartPause() { if (!T) return; T.status === 'running' ? pauseTimer() : startTimer(); }
+function restartTimer() {
+  if (!T) return;
+  T = buildSession(T.mode); save(); renderAll();
+  toast('Timer reset', '↺', 1500);
+}
+function skipPhase() {
+  if (!T || (T.status !== 'running' && T.status !== 'paused')) return;
+  const at = Date.now();
+  if (T.status === 'paused') { T.status = 'running'; T.endsAt = at; }
+  advancePhase(T, at, false);
+  toast('Skipped ahead', '⏭️', 1400);
+}
+function stopSession(silent) {
+  if (!T) return;
+  const snap = Object.assign({}, T);
+  T = null; save(); renderAll();
+  if (!silent) showSummary(snap, 'stopped');
+  nav('home');
+}
+
+function triggerMascotReact() {
+  const m = $('#mascot');
+  m.classList.remove('react');
+  void m.offsetWidth;
+  m.classList.add('react');
+  setTimeout(() => m.classList.remove('react'), 600);
+}
+
+function advancePhase(t, at, silent) {
+  const actual = clamp(at - (t.phaseStartedAt || at), 0, t.phaseDur || 0);
+  t.elapsed = (t.elapsed || 0) + actual;
+  
+  if (t.mode === 'exercise') {
+    if (t.phase === 'prep') { t.phase = 'work'; if (!silent) sfx.start(); }
+    else if (t.phase === 'work') {
+      t.setsDone += 1; t.exerciseMs += actual;
+      if (t.setIndex >= t.totalSets) { finishExercise(t); return; }
+      t.phase = 'rest'; if (!silent) { sfx.rest(); triggerMascotReact(); }
+    } else if (t.phase === 'rest') {
+      t.setIndex += 1; t.phase = 'work'; if (!silent) { sfx.start(); triggerMascotReact(); }
+    }
+  } else if (t.mode === 'study') {
+    if (t.phase === 'focus') {
+      t.cycles += 1; t.focusMs += actual;
+      recordStudyCycle(t, actual);
+      t.phase = 'break'; 
+      if (!silent) {
+        sfx.breakStart(); speak("Focus session complete. Time for a break.");
+        toast('Great focus! Time to recharge.', '☕', 3200); burst(40); triggerMascotReact();
+      }
+    } else if (t.phase === 'break') {
+      t.breakMs += actual; recordBreakTime(actual);
+      t.phase = 'focus'; 
+      if (!silent) {
+        sfx.focusStart(); speak("Break is over. Let's get back to learning.");
+        toast("Break's over!", '📚', 3200); triggerMascotReact();
+      }
+    }
+  } else if (t.mode === 'manual') {
+    if (t.phase === 'manual') {
+      if (t.repeat) {
+        startPhase(t, at);
+        if (!silent) {
+          sfx.complete(); speak("Time's up! Restarting.");
+          toast('Timer restarted', '🔁', 1500); burst(30); triggerMascotReact();
+        }
+      } else {
+        finishManual(t);
+        return;
+      }
+    }
+  }
+  
+  startPhase(t, at); save();
+  if (!silent && t.mode !== 'study') phaseFX(t);
+  renderAll();
+}
+
+function finishExercise(t) {
+  t.status = 'done'; recordWorkout(t);
+  const snap = Object.assign({}, t);
+  T = null; save();
+  sfx.complete(); speak("Workout complete! Great job."); burst(170); renderAll();
+  showSummary(snap, 'workout');
+}
+
+function finishManual(t) {
+  t.status = 'done'; 
+  const actualMins = t.phaseDur / 60000;
+  const day = getDay();
+  day.manualMin += actualMins;
+  const rec = { type: 'manual', title: t.label || 'Manual Timer', ts: Date.now(), minutes: actualMins, detail: 'Custom session' };
+  pushHistory(rec); saveRecordToFirebase(rec);
+  
+  const snap = Object.assign({}, t);
+  T = null; save();
+  sfx.complete(); speak("Time's up! Session complete."); burst(170); renderAll();
+  showSummary(snap, 'manual');
+}
+
+function recordWorkout(t) {
+  const day = getDay();
+  const minutes = (t.exerciseMs || 0) / 60000;
+  day.workouts += 1; day.sets += t.setsDone || 0; day.exerciseMin += minutes;
+  const rec = { type: 'workout', title: t.label || 'Workout', ts: Date.now(), minutes, detail: `${t.setsDone || 0} sets completed` };
+  pushHistory(rec); saveRecordToFirebase(rec); save();
+}
+function recordStudyCycle(t, actualMs) {
+  const day = getDay();
+  const minutes = actualMs / 60000;
+  day.cycles += 1; day.focusMin += minutes;
+  const rec = { type: 'study', title: t.label || 'Focus session', ts: Date.now(), minutes, detail: `Cycle ${t.cycles} · focus` };
+  pushHistory(rec); saveRecordToFirebase(rec); save();
+}
+function recordBreakTime(actualMs) {
+  getDay().breakMin += actualMs / 60000;
+  save();
+}
+
+function phaseFX(t) {
+  if (t.phase === 'rest') toast(`Rest — ${state.settings.exercise.rest}s. Breathe.`, '🧘', 2000);
+  else if (t.phase === 'work' && t.mode === 'exercise') toast(`Set ${t.setIndex} of ${t.totalSets} — go!`, '💪', 1800);
+}
+
+function tick() {
+  if (!T || T.status !== 'running') return;
+  const now = Date.now();
+  let guard = 0;
+  while (T && T.status === 'running' && now >= T.endsAt && guard < 3000) {
+    guard++;
+    advancePhase(T, T.endsAt, guard > 1);
+  }
+  if (guard >= 3000) { T.status = 'paused'; T.remaining = 0; save(); }
+  renderTimer();
+}
+function rafLoop() { rafId = requestAnimationFrame(rafLoop); tick(); }
+
+// ==========================================
+// 6. RENDER
+// ==========================================
+const PHASE_LABEL = { prep:'GET READY', work:'WORK', rest:'REST', focus:'FOCUS', break:'BREAK', manual:'TIMER', done:'DONE' };
+const PHASE_ACC   = { prep:'⏱️', work:'💪', rest:'🧘', focus:'📚', break:'☕', manual:'⏳', done:'🏆' };
+
+function renderTimer() {
+  if (!T) { renderIdle(); return; }
+  const remaining = T.status === 'running' ? Math.max(0, T.endsAt - Date.now()) : T.remaining;
+  const dur = Math.max(1, T.phaseDur);
+  const frac = clamp(remaining / dur, 0, 1);
+  const ringFg = $('#ringFg');
+  ringFg.style.strokeDasharray = RING_C;
+  ringFg.style.strokeDashoffset = RING_C * (1 - frac);
+  
+  document.body.dataset.phase = T.phase;
+  document.body.dataset.mode = T.mode;
+  
+  const isManualReady = T.mode === 'manual' && T.status === 'ready';
+  $('#manualEdit').classList.toggle('hidden-edit', !isManualReady);
+  $('#timeText').classList.toggle('hidden', isManualReady);
+  
+  if (isManualReady) {
+    if (document.activeElement !== $('#inlineMin') && document.activeElement !== $('#inlineSec')) {
+      $('#inlineMin').value = Math.floor(T.phaseDur / 60000);
+      $('#inlineSec').value = Math.floor((T.phaseDur % 60000) / 1000);
+    }
+  } else {
+    const timeStr = fmtMS(remaining);
+    const timeEl = $('#timeText');
+    if (timeEl.textContent !== timeStr) {
+      timeEl.textContent = timeStr;
+      timeEl.classList.remove('pop-anim');
+      void timeEl.offsetWidth;
+      timeEl.classList.add('pop-anim');
+    }
+  }
+
+  $('#phaseText').textContent = PHASE_LABEL[T.phase] || 'READY';
+  
+  let sub = '';
+  if (T.mode === 'exercise') {
+    sub = T.phase === 'prep' ? `${T.label} · Set 1 of ${T.totalSets}`
+        : T.phase === 'rest' ? `Next: Set ${T.setIndex + 1} of ${T.totalSets}`
+        : `Set ${T.setIndex} of ${T.totalSets}`;
+  } else if (T.mode === 'study') {
+    sub = T.phase === 'focus' ? `Focus · cycle ${T.cycles + 1}` : `Break · cycle ${T.cycles} done`;
+  } else {
+    sub = T.label;
+  }
+  
+  $('#subText').textContent = sub;
+  $('#mascotAcc').textContent = PHASE_ACC[T.phase] || '💪';
+
+  let progress = 0;
+  if (T.mode === 'exercise') {
+    const s = state.settings.exercise;
+    const total = (s.prep * 1000) + (T.totalSets * s.duration * 1000) + (Math.max(0, T.totalSets - 1) * s.rest * 1000);
+    progress = total > 0 ? ((T.elapsed || 0) + (T.phaseDur - remaining)) / total : 0;
+  } else if (T.mode === 'study') {
+    const focusMs = state.settings.study.focus * 60000;
+    const breakMs = state.settings.study.breakMin * 60000;
+    const cyc = focusMs + breakMs;
+    const done = T.phase === 'focus' ? (T.phaseDur - remaining) : focusMs + (T.phaseDur - remaining);
+    progress = cyc > 0 ? done / cyc : 0;
+  } else {
+    progress = T.phaseDur > 0 ? (T.phaseDur - remaining) / T.phaseDur : 0;
+  }
+  
+  const pct = clamp(progress, 0, 1) * 100;
+  $('#barFill').style.width = `${pct}%`;
+  $('#barTimeLeft').textContent = `${Math.round(pct)}%`;
+  $('#barTimeRight').textContent = `${Math.round(100 - pct)}%`;
+
+  if (T.status === 'running' && (T.phase === 'prep' || T.phase === 'work' || T.phase === 'focus' || T.phase === 'manual')) {
+    const sec = Math.ceil(remaining / 1000);
+    if (sec !== T._lastSec) {
+      T._lastSec = sec;
+      if (sec <= 3 && sec > 0) { sec === 1 ? sfx.finalTick() : sfx.tick(); }
+    }
+  }
+  renderControls(); renderSessionCard(); renderMini();
+}
+function renderIdle() {
+  $('#timeText').textContent = '00:00';
+  $('#timeText').classList.remove('hidden');
+  $('#manualEdit').classList.add('hidden-edit');
+  $('#phaseText').textContent = 'READY';
+  $('#subText').textContent = 'Pick a mode to begin';
+  $('#barFill').style.width = '0%';
+  $('#barTimeLeft').textContent = '0%';
+  $('#barTimeRight').textContent = '100%';
+  $('#ringFg').style.strokeDashoffset = RING_C;
+  renderControls(); renderMini();
+}
+function renderControls() {
+  const btn = $('#btnStartPause'), skip = $('#btnSkip'), restart = $('#btnRestart'), stop = $('#btnStop');
+  const btnRepeat = $('#btnRepeat');
+
+  if (!T) {
+    btn.innerHTML = '<svg class="ico"><use href="#i-play"/></svg> Start';
+    btn.disabled = true; restart.disabled = true; stop.disabled = true;
+    skip.classList.add('hidden'); btnRepeat.classList.add('hidden');
+    return;
+  }
+  btn.disabled = false; restart.disabled = false; stop.disabled = false;
+  if (T.status === 'running') btn.innerHTML = '<svg class="ico"><use href="#i-pause"/></svg> Pause';
+  else if (T.status === 'paused') btn.innerHTML = '<svg class="ico"><use href="#i-play"/></svg> Resume';
+  else btn.innerHTML = '<svg class="ico"><use href="#i-play"/></svg> Start';
+  
+  const canSkip = (T.mode === 'exercise' && T.phase === 'rest') || (T.mode === 'study' && T.phase === 'break');
+  skip.classList.toggle('hidden', !canSkip);
+  skip.innerHTML = `<svg class="ico"><use href="#i-skip"/></svg> ${T.mode === 'exercise' ? 'Skip Rest' : 'Skip Break'}`;
+  
+  restart.innerHTML = `<svg class="ico"><use href="#i-restart"/></svg> ${T.mode === 'study' ? 'Reset' : 'Restart'}`;
+
+  btnRepeat.classList.toggle('hidden', T.mode !== 'manual');
+  if (T.mode === 'manual') {
+    btnRepeat.innerHTML = `<svg class="ico"><use href="#i-restart"/></svg> Repeat: ${T.repeat ? 'On' : 'Off'}`;
+    btnRepeat.classList.toggle('primary', T.repeat);
+  }
+}
+function renderSessionCard() {
+  const el = $('#sessionStats');
+  if (!T) { el.innerHTML = '<p class="muted small">No active session.</p>'; return; }
+  const rows = [];
+  if (T.mode === 'exercise') {
+    rows.push(['Sets completed', `${T.setsDone} / ${T.totalSets}`]);
+    rows.push(['Exercise time', fmtMS(T.exerciseMs)]);
+    rows.push(['Status', T.status === 'running' ? 'In progress' : T.status === 'paused' ? 'Paused' : 'Ready']);
+  } else if (T.mode === 'study') {
+    rows.push(['Cycles completed', String(T.cycles)]);
+    rows.push(['Focused time', fmtMS(T.focusMs)]);
+    rows.push(['Break time', fmtMS(T.breakMs)]);
+    rows.push(['Next up', T.phase === 'focus' ? 'Break' : 'Focus']);
+  } else {
+    rows.push(['Duration', fmtMS(T.phaseDur)]);
+    rows.push(['Auto-Repeat', T.repeat ? 'On' : 'Off']);
+    rows.push(['Status', T.status === 'running' ? 'In progress' : T.status === 'paused' ? 'Paused' : 'Ready']);
+  }
+  el.innerHTML = rows.map(([k, v]) => `<div class="stat-row"><span class="k">${k}</span><span class="v">${esc(v)}</span></div>`).join('');
+}
+function renderMini() {
+  const pill = $('#miniTimer');
+  const onTimerView = $('#view-timer').classList.contains('active');
+  if (!T || onTimerView) { pill.classList.add('hidden'); return; }
+  pill.classList.remove('hidden');
+  const remaining = T.status === 'running' ? Math.max(0, T.endsAt - Date.now()) : T.remaining;
+  $('#miniTime').textContent = fmtMS(remaining);
+  $('#miniLbl').textContent = (T.mode === 'study' ? 'Study' : T.mode === 'exercise' ? 'Exercise' : 'Timer') + ' · ' + (PHASE_LABEL[T.phase] || '');
+}
+
+// ==========================================
+// 7. SETTINGS
+// ==========================================
+function renderSettings() {
+  const body = $('#settingsBody');
+  const locked = !!T && T.status === 'running';
+  
+  if (!T || T.mode === 'exercise') {
+    const s = state.settings.exercise;
+    body.innerHTML = `
+      <div class="field"><label for="exName">Exercise name</label><input type="text" id="exName" placeholder="e.g. Push-ups" value="${esc(s.name)}" ${locked ? 'disabled' : ''} /></div>
+      <div class="field"><label for="exDur">Work duration (s)</label><input type="number" id="exDur" min="5" max="600" value="${s.duration}" ${locked ? 'disabled' : ''} /></div>
+      <div class="field"><label for="exSets">Number of sets</label><input type="number" id="exSets" min="1" max="20" value="${s.sets}" ${locked ? 'disabled' : ''} /></div>
+      <div class="field"><label for="exRest">Rest between sets (s)</label><input type="number" id="exRest" min="0" max="300" value="${s.rest}" ${locked ? 'disabled' : ''} /></div>
+      <div class="field"><label for="exPrep">Prep countdown (s)</label><input type="number" id="exPrep" min="0" max="30" value="${s.prep}" ${locked ? 'disabled' : ''} /></div>
+      <div class="presets">
+        <button type="button" class="preset" data-ex="30,3,10" ${locked ? 'disabled' : ''}>30s × 3</button>
+        <button type="button" class="preset" data-ex="45,4,15" ${locked ? 'disabled' : ''}>45s × 4</button>
+        <button type="button" class="preset" data-ex="60,3,20" ${locked ? 'disabled' : ''}>60s × 3</button>
+      </div>`;
+  } else if (T.mode === 'study') {
+    const s = state.settings.study;
+    body.innerHTML = `
+      <div class="field"><label for="stTopic">Study topic</label><input type="text" id="stTopic" placeholder="e.g. Calculus revision" value="${esc(s.topic)}" ${locked ? 'disabled' : ''} /></div>
+      <div class="field"><label for="stFocus">Focus duration (min)</label><input type="number" id="stFocus" min="1" max="180" value="${s.focus}" ${locked ? 'disabled' : ''} /></div>
+      <div class="field"><label for="stBreak">Break duration (min)</label><input type="number" id="stBreak" min="1" max="60" value="${s.breakMin}" ${locked ? 'disabled' : ''} /></div>
+      <div class="presets">
+        <button type="button" class="preset" data-st="25,5" ${locked ? 'disabled' : ''}>25 / 5</button>
+        <button type="button" class="preset" data-st="30,10" ${locked ? 'disabled' : ''}>30 / 10</button>
+        <button type="button" class="preset" data-st="50,10" ${locked ? 'disabled' : ''}>50 / 10</button>
+      </div>`;
+  } else {
+    const s = state.settings.manual;
+    body.innerHTML = `
+      <div class="field"><label for="maName">Timer label</label><input type="text" id="maName" placeholder="e.g. Meditation" value="${esc(s.name)}" ${locked ? 'disabled' : ''} /></div>
+      <div class="field"><label for="maMin">Minutes</label><input type="number" id="maMin" min="0" max="180" value="${s.minutes}" ${locked ? 'disabled' : ''} /></div>
+      <div class="field"><label for="maSec">Seconds</label><input type="number" id="maSec" min="0" max="59" value="${s.seconds}" ${locked ? 'disabled' : ''} /></div>
+      <div class="presets">
+        <button type="button" class="preset" data-ma="1,0" ${locked ? 'disabled' : ''}>1 min</button>
+        <button type="button" class="preset" data-ma="5,0" ${locked ? 'disabled' : ''}>5 min</button>
+        <button type="button" class="preset" data-ma="15,0" ${locked ? 'disabled' : ''}>15 min</button>
+        <button type="button" class="preset" data-ma="45,0" ${locked ? 'disabled' : ''}>45 min</button>
+      </div>`;
+  }
+
+  const num = (id, min, max, fn) => {
+    const el = $('#' + id); if (!el) return;
+    el.addEventListener('change', () => {
+      let v = parseFloat(el.value); if (isNaN(v)) v = min;
+      v = clamp(v, min, max); el.value = v; fn(v); save(); renderHomeMeta();
+    });
+  };
+  num('exDur', 5, 600, v => state.settings.exercise.duration = v);
+  num('exSets', 1, 20, v => state.settings.exercise.sets = Math.round(v));
+  num('exRest', 0, 300, v => state.settings.exercise.rest = v);
+  num('exPrep', 0, 30, v => state.settings.exercise.prep = v);
+  num('stFocus', 1, 180, v => state.settings.study.focus = v);
+  num('stBreak', 1, 60, v => state.settings.study.breakMin = v);
+  num('maMin', 0, 180, v => syncManualTime(Math.round(v), state.settings.manual.seconds, 'panel'));
+  num('maSec', 0, 59, v => syncManualTime(state.settings.manual.minutes, Math.round(v), 'panel'));
+
+  const nameEl = $('#exName'); if (nameEl) nameEl.addEventListener('input', () => { state.settings.exercise.name = nameEl.value; save(); });
+  const topicEl = $('#stTopic'); if (topicEl) topicEl.addEventListener('input', () => { state.settings.study.topic = topicEl.value; save(); });
+  const maEl = $('#maName'); if (maEl) maEl.addEventListener('input', () => { state.settings.manual.name = maEl.value; save(); });
+
+  $$('.preset').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.ex) {
+        const [d, s, r] = btn.dataset.ex.split(',').map(Number);
+        state.settings.exercise.duration = d; state.settings.exercise.sets = s; state.settings.exercise.rest = r;
+      } else if (btn.dataset.st) {
+        const [f, b] = btn.dataset.st.split(',').map(Number);
+        state.settings.study.focus = f; state.settings.study.breakMin = b;
+      } else if (btn.dataset.ma) {
+        const [m, s] = btn.dataset.ma.split(',').map(Number);
+        syncManualTime(m, s, 'panel');
+      }
+      save(); renderSettings(); renderHomeMeta();
+      toast('Preset applied', '⚡', 1400);
+    });
+  });
+}
+
+// ==========================================
+// 8. HOME / DASHBOARD
+// ==========================================
+function renderHomeMeta() {
+  const e = state.settings.exercise, s = state.settings.study, m = state.settings.manual;
+  $('#mcExMeta').innerHTML = `<span class="chip">${e.duration}s work</span><span class="chip">${e.sets} sets</span>`;
+  $('#mcStMeta').innerHTML = `<span class="chip">${s.focus} min focus</span><span class="chip">${s.breakMin} min break</span>`;
+  $('#mcMaMeta').innerHTML = `<span class="chip">${m.minutes}m ${m.seconds}s</span><span class="chip">Voice</span>`;
+}
+function renderQuickStats() {
+  const day = state.stats.days[todayKey()] || emptyDay();
+  const streak = computeStreak();
+  $('#quickStats').innerHTML = `
+    <div class="stat-card"><div class="sc-lbl">Focused today</div><div class="sc-val">${fmtMin(day.focusMin)}</div><div class="sc-sub">📚 study cycles</div></div>
+    <div class="stat-card"><div class="sc-lbl">Exercised today</div><div class="sc-val">${fmtMin(day.exerciseMin)}</div><div class="sc-sub">🏋️ workout sets</div></div>
+    <div class="stat-card"><div class="sc-lbl">Manual time</div><div class="sc-val">${fmtMin(day.manualMin || 0)}</div><div class="sc-sub">⏳ custom timers</div></div>
+    <div class="stat-card"><div class="sc-lbl">Streak</div><div class="sc-val">${streak}d</div><div class="sc-sub">🔥 consecutive days</div></div>`;
+}
+function computeStreak() {
+  const days = state.stats.days;
+  let streak = 0;
+  const d = new Date();
+  if (!hasActivity(days[todayKey(d)])) d.setDate(d.getDate() - 1);
+  let guard = 0;
+  while (hasActivity(days[todayKey(d)]) && guard++ < 3650) { streak++; d.setDate(d.getDate() - 1); }
+  return streak;
+}
+function renderDashboard() {
+  const day = state.stats.days[todayKey()] || emptyDay();
+  const streak = computeStreak();
+  const cards = [
+    { lbl: 'Workouts', val: day.workouts, sub: 'sessions' },
+    { lbl: 'Sets', val: day.sets, sub: 'completed' },
+    { lbl: 'Exercise', val: fmtMin(day.exerciseMin), sub: 'time' },
+    { lbl: 'Cycles', val: day.cycles, sub: 'study' },
+    { lbl: 'Focused', val: fmtMin(day.focusMin), sub: 'time' },
+    { lbl: 'Break', val: fmtMin(day.breakMin), sub: 'time' },
+    { lbl: 'Manual', val: fmtMin(day.manualMin || 0), sub: 'time' },
+    { lbl: 'Streak', val: `${streak}d`, sub: 'consecutive' }
+  ];
+  $('#statGrid').innerHTML = cards.map(c => `
+    <div class="stat-card">
+      <div class="sc-lbl">${c.lbl}</div>
+      <div class="sc-val">${c.val}</div>
+      <div class="sc-sub">${c.sub}</div>
+    </div>`).join('');
+  
+  if (fbUser) {
+    $('#cloudStatusText').className = 'muted small sync-status';
+    $('#cloudStatusText').innerHTML = `✅ Logged in as <strong>${esc(fbUser.displayName || fbUser.email)}</strong>. Your data is securely syncing across all devices.`;
+  } else {
+    $('#cloudStatusText').className = 'muted small sync-status';
+    $('#cloudStatusText').innerHTML = `⚠️ You are not signed in. Your data is saved only on this browser. <a href="#" id="dashLoginLink" style="color:var(--accent); font-weight:600; text-decoration:underline;">Sign in to sync</a>.`;
+    const link = $('#dashLoginLink');
+    if (link) link.addEventListener('click', (e) => { e.preventDefault(); $('#loginBtn').click(); });
+  }
+
+  buildChart();
+  renderHistory();
+}
+function buildChart() {
+  const el = $('#weeklyChart');
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    days.push({ key: todayKey(d), label: d.toLocaleDateString(undefined, { weekday: 'short' }) });
+  }
+  const data = days.map(d => {
+    const rec = state.stats.days[d.key] || {};
+    return { label: d.label, focus: rec.focusMin || 0, ex: rec.exerciseMin || 0, ma: rec.manualMin || 0 };
+  });
+  const max = Math.max(10, ...data.map(d => Math.max(d.focus, d.ex, d.ma)));
+  el.innerHTML = data.map(d => {
+    const fh = Math.max(1.5, (d.focus / max) * 100);
+    const eh = Math.max(1.5, (d.ex / max) * 100);
+    const mh = Math.max(1.5, (d.ma / max) * 100);
+    return `<div class="chart-col">
+      <div class="chart-bars">
+        <div class="chart-bar focus" style="height:${fh}%"></div>
+        <div class="chart-bar exercise" style="height:${eh}%"></div>
+        <div class="chart-bar manual" style="height:${mh}%"></div>
+      </div>
+      <div class="chart-day">${d.label}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderHistory() {
+  const el = $('#historyList');
+  const items = state.stats.history;
+  if (!items || !items.length) {
+    el.innerHTML = '<p class="muted small" style="padding:10px 0">No sessions recorded yet. Start your first timer!</p>';
+    return;
+  }
+  el.innerHTML = items.slice(0, 20).map(h => {
+    let icon = '⏳';
+    if (h.type === 'workout') icon = '🏋️';
+    if (h.type === 'study') icon = '📚';
+    return `
+    <div class="hist-row">
+      <div class="hist-icon">${icon}</div>
+      <div class="hist-body">
+        <div class="hist-title">${esc(h.title)}</div>
+        <div class="hist-sub">${new Date(h.ts).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · ${esc(h.detail)}</div>
+      </div>
+      <div class="hist-min">${Math.max(1, Math.round(h.minutes))}m</div>
+    </div>`;
+  }).join('');
+}
+
+// ==========================================
+// 9. SUMMARY OVERLAY & NAVIGATION
+// ==========================================
+function showSummary(t, kind) {
+  const ov = $('#celebration');
+  if (kind === 'workout') {
+    $('#celebEmoji').textContent = '🏆';
+    $('#celebTitle').textContent = 'Workout Complete!';
+    $('#celebText').textContent = pick([
+      'Beast mode: activated. Your future self says thanks.',
+      'That was a solid session — you earned this rest.',
+      'Strong body, sharp mind. Keep the streak alive!'
+    ]);
+    $('#celebStats').innerHTML = `
+      <div class="cs"><div class="v">${t.setsDone}</div><div class="k">Sets</div></div>
+      <div class="cs"><div class="v">${Math.max(1, Math.round(t.exerciseMs / 60000))}</div><div class="k">Minutes</div></div>
+      <div class="cs"><div class="v">${state.settings.exercise.duration}s</div><div class="k">Per set</div></div>`;
+    $('#celebAgain').textContent = 'Go Again'; $('#celebAgain').dataset.action = 'exercise';
+  } else if (kind === 'manual') {
+    $('#celebEmoji').textContent = '⏳';
+    $('#celebTitle').textContent = 'Timer Complete!';
+    $('#celebText').textContent = 'Time is up! You stayed focused and finished your task.';
+    $('#celebStats').innerHTML = `
+      <div class="cs"><div class="v">${Math.round(t.phaseDur / 60000)}</div><div class="k">Minutes</div></div>
+      <div class="cs"><div class="v">${esc(t.label)}</div><div class="k">Task</div></div>
+      <div class="cs"><div class="v">✅</div><div class="k">Done</div></div>`;
+    $('#celebAgain').textContent = 'New Timer'; $('#celebAgain').dataset.action = 'manual';
+  } else if (kind === 'stopped' && t.mode === 'study') {
+    $('#celebEmoji').textContent = '📚';
+    $('#celebTitle').textContent = 'Focus Session Ended';
+    $('#celebText').textContent = t.cycles > 0 ? 'Nice work. Every focused minute compounds.' : 'Session stopped before a full cycle. No worries — start again anytime.';
+    $('#celebStats').innerHTML = `
+      <div class="cs"><div class="v">${t.cycles}</div><div class="k">Cycles</div></div>
+      <div class="cs"><div class="v">${Math.round(t.focusMs / 60000)}</div><div class="k">Focus min</div></div>
+      <div class="cs"><div class="v">${Math.round(t.breakMs / 60000)}</div><div class="k">Break min</div></div>`;
+    $('#celebAgain').textContent = 'New Session'; $('#celebAgain').dataset.action = 'study';
+  } else {
+    $('#celebEmoji').textContent = '⏹️';
+    $('#celebTitle').textContent = 'Session Stopped';
+    $('#celebText').textContent = 'Partial sessions are not saved as completions.';
+    $('#celebStats').innerHTML = `
+      <div class="cs"><div class="v">${t.setsDone || 0}</div><div class="k">Sets</div></div>
+      <div class="cs"><div class="v">${Math.round((t.exerciseMs || 0) / 60000)}</div><div class="k">Minutes</div></div>
+      <div class="cs"><div class="v">—</div><div class="k">Saved</div></div>`;
+    $('#celebAgain').textContent = 'Try Again'; $('#celebAgain').dataset.action = t.mode;
+  }
+  ov.classList.remove('hidden');
+  if (typeof gsap !== 'undefined') {
+    gsap.fromTo('.celeb-inner', { scale: 0.8, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.5, ease: 'back.out(1.7)', clearProps: 'all' });
+  }
+}
+function pick(arr) { return arr[(Math.random() * arr.length) | 0]; }
+
+function nav(view) {
+  state.prefs.view = view; save();
+  $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + view));
+  document.body.dataset.mode = view === 'timer' && T ? T.mode : 'home';
+  if (view === 'dashboard') renderDashboard();
+  if (view === 'home') { renderQuickStats(); renderHomeMeta(); }
+  if (view === 'timer') { renderSettings(); renderTimer(); }
+  renderMini();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  
+  if (typeof gsap !== 'undefined') {
+    gsap.fromTo('.view.active', { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.6, ease: 'power3.out', clearProps: 'opacity,transform' });
+  }
+}
+function renderAll() {
+  if (T) {
+    document.body.dataset.mode = T.mode;
+    document.body.dataset.phase = T.phase;
+    renderTimer(); renderSettings();
+  } else {
+    document.body.dataset.phase = '';
+    if ($('#view-timer').classList.contains('active')) renderIdle();
+  }
+  renderHomeMeta(); renderQuickStats(); renderMini();
+}
+
+function applyTheme() {
+  document.documentElement.dataset.theme = state.prefs.theme;
+  $('#themeBtn').innerHTML = `<svg class="ico"><use href="#i-${state.prefs.theme === 'dark' ? 'sun' : 'moon'}"/></svg>`;
+}
+function applySound() {
+  $('#muteBtn').innerHTML = `<svg class="ico"><use href="#i-${state.prefs.sound ? 'volume' : 'mute'}"/></svg>`;
+  $('#muteBtn').classList.toggle('off', !state.prefs.sound);
+  $('#volume').value = state.prefs.volume;
+}
+
+// ==========================================
+// 10. EVENTS & FIREBASE SYNC
+// ==========================================
+function syncManualTime(m, s, source) {
+  m = clamp(m, 0, 180); s = clamp(s, 0, 59);
+  state.settings.manual.minutes = m; state.settings.manual.seconds = s; save();
+  if (T && T.mode === 'manual' && T.status === 'ready') {
+    T.phaseDur = Math.max(1000, (m * 60 + s) * 1000);
+    T.remaining = T.phaseDur; T.endsAt = Date.now() + T.phaseDur;
+    if (source === 'inline') renderSettings();
+    else { $('#inlineMin').value = m; $('#inlineSec').value = s; }
+    renderTimer(); renderHomeMeta();
+  }
+}
+
+function initDataListener(user) {
+  if (!user) return;
+  if (unsubscribeSnapshot) unsubscribeSnapshot();
+
+  const q = query(collection(fbDb, 'users', user.uid, 'sessions'), orderBy('ts', 'asc'));
+  
+  unsubscribeSnapshot = onSnapshot(q, async (snap) => {
+    if (isSyncing) return;
+    
+    const cloudHistory = snap.docs.map(d => d.data());
+    const localHistory = state.stats.history || [];
+
+    const allRecordsMap = new Map();
+    [...cloudHistory, ...localHistory].forEach(r => allRecordsMap.set(r.ts, r));
+    const mergedHistory = Array.from(allRecordsMap.values()).sort((a, b) => a.ts - b.ts);
+
+    const cloudTsSet = new Set(cloudHistory.map(r => r.ts));
+    const recordsToUpload = localHistory.filter(r => !cloudTsSet.has(r.ts));
+
+    if (recordsToUpload.length > 0) {
+      isSyncing = true;
+      const statusEl = $('#cloudStatusText');
+      if (statusEl) statusEl.innerHTML = `<div class="sync-status loading"><div class="spinner-mini"></div> Syncing local data...</div>`;
+      
+      for (const rec of recordsToUpload) {
+        await saveRecordToFirebase(rec, user.uid);
+      }
+      isSyncing = false;
+    }
+
+    rebuildStatsFromHistory(mergedHistory);
+    
+    renderAll();
+    if ($('#view-dashboard').classList.contains('active')) renderDashboard();
+    
+  }, (error) => {
+    console.error("Firestore Sync Error:", error);
+    toast('Cloud sync failed. Check rules.', '⚠️', 4000);
+  });
+}
+
+function wire() {
+  onAuthStateChanged(fbAuth, async (user) => {
+    fbUser = user;
+    
+    if (user) {
+      $('#loginBtn').classList.add('hidden');
+      $('#userProfile').classList.remove('hidden');
+      $('#userAvatar').src = user.photoURL || 'https://via.placeholder.com/32/000000/ffffff?text=U';
+      
+      const firstName = (user.displayName || user.email || 'User').split(' ')[0].split('@')[0];
+      $('#userName').textContent = user.displayName || user.email?.split('@')[0] || 'User';
+      
+      toast(`Welcome, ${firstName}! Syncing data...`, '👋', 3000);
+      initDataListener(user);
+      
+      renderDashboard();
+      
+    } else {
+      $('#loginBtn').classList.remove('hidden');
+      $('#userProfile').classList.add('hidden');
+      if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
+      
+      state.stats = { days: {}, history: [] };
+      save();
+      
+      renderAll();
+      renderDashboard();
+    }
+
+    if (isFirstAuth) {
+      isFirstAuth = false;
+      const ov = document.getElementById('loading-overlay');
+      if (ov) {
+        ov.classList.add('hidden');
+        setTimeout(() => ov.remove(), 600);
+      }
+    }
+  });
+
+  $('#loginBtn').addEventListener('click', () => {
+    signInWithPopup(fbAuth, provider).catch(err => { console.error(err); toast('Login failed.', '⚠️', 3000); });
+  });
+  $('#userProfile').addEventListener('click', () => {
+    if (confirm('Sign out of Focus & Flex?')) { signOut(fbAuth); toast('Signed out', '👋', 2000); }
+  });
+
+  $('#brandBtn').addEventListener('click', () => { if (T) nav('timer'); else nav('home'); });
+  $('#dashBtn').addEventListener('click', () => nav('dashboard'));
+  $('#dashBack').addEventListener('click', () => nav(T ? 'timer' : 'home'));
+  $('#backBtn').addEventListener('click', () => nav('home'));
+  $('#miniTimer').addEventListener('click', () => nav('timer'));
+  $$('[data-start]').forEach(card => {
+    card.addEventListener('click', () => { ensureAudio(); beginSession(card.dataset.start); });
+  });
+  $('#themeBtn').addEventListener('click', () => {
+    state.prefs.theme = state.prefs.theme === 'dark' ? 'light' : 'dark';
+    applyTheme(); save(); sfx.click();
+  });
+  $('#muteBtn').addEventListener('click', () => {
+    state.prefs.sound = !state.prefs.sound; applySound(); save();
+    if (state.prefs.sound) { ensureAudio(); sfx.click(); }
+  });
+  $('#volume').addEventListener('input', e => { state.prefs.volume = parseFloat(e.target.value); save(); });
+  $('#volume').addEventListener('change', () => { ensureAudio(); sfx.tick(); });
+  
+  $('#btnStartPause').addEventListener('click', () => { ensureAudio(); toggleStartPause(); });
+  $('#btnRestart').addEventListener('click', restartTimer);
+  $('#btnSkip').addEventListener('click', skipPhase);
+  
+  $('#btnRepeat').addEventListener('click', () => {
+    state.settings.manual.repeat = !state.settings.manual.repeat;
+    if (T && T.mode === 'manual') T.repeat = state.settings.manual.repeat;
+    save(); renderAll(); sfx.click();
+  });
+
+  $('#inlineMin').addEventListener('input', () => syncManualTime(parseInt($('#inlineMin').value)||0, parseInt($('#inlineSec').value)||0, 'inline'));
+  $('#inlineSec').addEventListener('input', () => syncManualTime(parseInt($('#inlineMin').value)||0, parseInt($('#inlineSec').value)||0, 'inline'));
+  $('#inlineMin').addEventListener('blur', () => syncManualTime(parseInt($('#inlineMin').value)||0, parseInt($('#inlineSec').value)||0, 'panel'));
+  $('#inlineSec').addEventListener('blur', () => syncManualTime(parseInt($('#inlineMin').value)||0, parseInt($('#inlineSec').value)||0, 'panel'));
+
+  $('#btnStop').addEventListener('click', () => {
+    if (!T) return;
+    if (T.status === 'running' && !confirm('Stop this session?')) return;
+    stopSession(false);
+  });
+  $('#focusModeBtn').addEventListener('click', () => {
+    const on = document.body.classList.toggle('focus-mode');
+    if (on && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+    else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  });
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) document.body.classList.remove('focus-mode');
+  });
+  $('#celebAgain').addEventListener('click', e => {
+    $('#celebration').classList.add('hidden');
+    beginSession(e.currentTarget.dataset.action || 'exercise');
+  });
+  $('#celebHome').addEventListener('click', () => {
+    $('#celebration').classList.add('hidden'); nav('home');
+  });
+  $('#resetData').addEventListener('click', () => {
+    if (!confirm('Delete all local saved stats and settings? Cloud data remains safe.')) return;
+    localStorage.removeItem(LS_KEY);
+    state = defaultState(); T = null;
+    applyTheme(); applySound();
+    renderHomeMeta(); renderQuickStats(); renderDashboard(); renderAll();
+    toast('Local data cleared', '🧹', 2200);
+  });
+  
+  document.addEventListener('keydown', e => {
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea') return;
+    const k = e.key.toLowerCase();
+    if (k === ' ' || e.code === 'Space') {
+      e.preventDefault();
+      if (T) { ensureAudio(); toggleStartPause(); }
+      else if ($('#view-home').classList.contains('active')) beginSession('exercise');
+    }
+    else if (k === 'r' && T) restartTimer();
+    else if (k === 's' && T) stopSession(false);
+    else if (k === 'm') $('#muteBtn').click();
+    else if (k === 't') $('#themeBtn').click();
+    else if (k === 'f') $('#focusModeBtn').click();
+    else if (k === 'escape') {
+      if (!$('#celebration').classList.contains('hidden')) $('#celebration').classList.add('hidden');
+      else if (document.body.classList.contains('focus-mode')) $('#focusModeBtn').click();
+      else nav(T ? 'timer' : 'home');
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') { tick(); renderTimer(); }
+    else save();
+  });
+  window.addEventListener('beforeunload', save);
+  window.addEventListener('pagehide', save);
+}
+
+// ==========================================
+// 11. BOOT & GSAP ENTRANCE
+// ==========================================
+function boot() {
+  load();
+  applyTheme(); applySound();
+  wire();
+  renderHomeMeta(); renderQuickStats();
+  reconcileTimer();
+  nav(T ? 'timer' : (state.prefs.view === 'dashboard' ? 'dashboard' : 'home'));
+  renderAll();
+  
+  if (typeof gsap !== 'undefined') {
+    gsap.fromTo('.gsap-title', { y: 50, opacity: 0 }, { y: 0, opacity: 1, duration: 1, ease: 'power4.out', delay: 0.2, clearProps: 'all' });
+    gsap.fromTo('.gsap-sub', { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 1, ease: 'power4.out', delay: 0.4, clearProps: 'all' });
+    gsap.fromTo('.gsap-grid > *', { y: 50, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, stagger: 0.15, ease: 'power3.out', delay: 0.6, clearProps: 'all' });
+    gsap.fromTo('.gsap-stats > *', { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, stagger: 0.1, ease: 'power3.out', delay: 0.8, clearProps: 'all' });
+  }
+  
+  rafLoop();
+  intervalId = setInterval(() => { if (T && T.status === 'running') tick(); }, 500);
+}
+
+function reconcileTimer() {
+  if (!T) return;
+  if (T.status === 'running' && (!T.endsAt || !T.phase)) { T.status = 'paused'; T.remaining = T.phaseDur || 0; }
+  if (T.status === 'running') {
+    const now = Date.now();
+    let guard = 0;
+    const wasAway = now - (T.endsAt || now) > 2000;
+    while (T && T.status === 'running' && now >= T.endsAt && guard < 2000) {
+      guard++; advancePhase(T, T.endsAt, true);
+    }
+    if (guard >= 2000 && T) { T.status = 'paused'; T.remaining = 0; }
+    if (wasAway && T) toast('Timer continued while you were away', '⏱️', 3200);
+  }
+  save();
+}
+
+boot();
+</script>
+</body>
+</html>
